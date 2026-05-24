@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kcard.local/contracts/mcp-tools.json",
+  "title": "kcard MCP tool surface",
+  "description": "Tool schemas exposed by the kcard-mcp binary via the rmcp Rust SDK over stdio transport. The MCP server depends directly on kcard-core (no HTTP hop). Spec: ../spec.md  ·  Data model: ../data-model.md",
+  "version": "1.0.0",
+  "transport": "stdio",
+  "tools": [
+    {
+      "name": "list_cards",
+      "description": "List cards with optional filters. Default excludes archived and Cut cards (FR-013).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/CardStatus" },
+            "description": "Restrict to these statuses (OR)."
+          },
+          "project":  { "type": "string" },
+          "category": { "type": "string" },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "AND-combined tag filter (FR-010)."
+          },
+          "include_cut":      { "type": "boolean", "default": false },
+          "include_archived": { "type": "boolean", "default": false }
+        }
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/Card" }
+      }
+    },
+    {
+      "name": "search_cards",
+      "description": "Case-insensitive substring search over title + description (FR-011).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["q"],
+        "properties": {
+          "q": { "type": "string", "minLength": 1 },
+          "include_cut":      { "type": "boolean", "default": false },
+          "include_archived": { "type": "boolean", "default": false }
+        }
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/Card" }
+      }
+    },
+    {
+      "name": "get_card",
+      "description": "Fetch a single card by id, including its comments.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "type": "integer", "format": "int64" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["card", "comments"],
+        "properties": {
+          "card":     { "$ref": "#/$defs/Card" },
+          "comments": { "type": "array", "items": { "$ref": "#/$defs/Comment" } }
+        }
+      }
+    },
+    {
+      "name": "create_card",
+      "description": "Create a card. New cards land at the top of their (default Backlog) column (FR-031).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties": {
+          "title":       { "type": "string", "minLength": 1 },
+          "status":      { "$ref": "#/$defs/CardStatus" },
+          "project":     { "type": ["string", "null"] },
+          "category":    { "type": ["string", "null"] },
+          "tags":        { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "description": { "type": "string" }
+        }
+      },
+      "outputSchema": { "$ref": "#/$defs/Card" }
+    },
+    {
+      "name": "update_card",
+      "description": "Partially update a card. A status change auto-ranks to the top of the new column (FR-032).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id":          { "type": "integer", "format": "int64" },
+          "title":       { "type": "string", "minLength": 1 },
+          "status":      { "$ref": "#/$defs/CardStatus" },
+          "project":     { "type": ["string", "null"] },
+          "category":    { "type": ["string", "null"] },
+          "tags":        { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "description": { "type": "string" },
+          "archived":    { "type": "boolean" }
+        }
+      },
+      "outputSchema": { "$ref": "#/$defs/Card" }
+    },
+    {
+      "name": "delete_card",
+      "description": "Hard delete a card and its comments. Gated by config.enable_destructive_delete; returns error code 'delete_disabled' when off (FR-034).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "type": "integer", "format": "int64" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted"],
+        "properties": { "deleted": { "type": "boolean" } }
+      }
+    },
+    {
+      "name": "archive_card",
+      "description": "Set archived=true. Idempotent.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "type": "integer", "format": "int64" } }
+      },
+      "outputSchema": { "$ref": "#/$defs/Card" }
+    },
+    {
+      "name": "unarchive_card",
+      "description": "Set archived=false. Idempotent.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "type": "integer", "format": "int64" } }
+      },
+      "outputSchema": { "$ref": "#/$defs/Card" }
+    },
+    {
+      "name": "add_comment",
+      "description": "Append a comment to a card.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["card_id", "body"],
+        "properties": {
+          "card_id": { "type": "integer", "format": "int64" },
+          "body":    { "type": "string", "minLength": 1 }
+        }
+      },
+      "outputSchema": { "$ref": "#/$defs/Comment" }
+    },
+    {
+      "name": "update_comment",
+      "description": "Edit an existing comment. updated_at advances; the UI surfaces this as 'edited' (FR-007/FR-008).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "body"],
+        "properties": {
+          "id":   { "type": "integer", "format": "int64" },
+          "body": { "type": "string", "minLength": 1 }
+        }
+      },
+      "outputSchema": { "$ref": "#/$defs/Comment" }
+    },
+    {
+      "name": "delete_comment",
+      "description": "Delete a single comment (not gated).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "type": "integer", "format": "int64" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted"],
+        "properties": { "deleted": { "type": "boolean" } }
+      }
+    },
+    {
+      "name": "list_projects",
+      "description": "Distinct project values across all cards.",
+      "inputSchema": { "type": "object", "additionalProperties": false },
+      "outputSchema": { "type": "array", "items": { "type": "string" } }
+    },
+    {
+      "name": "list_categories",
+      "description": "Distinct category values.",
+      "inputSchema": { "type": "object", "additionalProperties": false },
+      "outputSchema": { "type": "array", "items": { "type": "string" } }
+    },
+    {
+      "name": "list_tags",
+      "description": "Distinct tags across all cards.",
+      "inputSchema": { "type": "object", "additionalProperties": false },
+      "outputSchema": { "type": "array", "items": { "type": "string" } }
+    }
+  ],
+
+  "errorCodes": {
+    "validation_error": "Input failed schema or invariant validation.",
+    "not_found":        "The referenced card or comment does not exist.",
+    "delete_disabled":  "Destructive deletion is disabled; enable via REST PATCH /api/config or KCARD_ENABLE_DESTRUCTIVE_DELETE=true (FR-034).",
+    "internal":         "Unhandled internal error; details in server logs."
+  },
+
+  "$defs": {
+    "CardStatus": {
+      "type": "string",
+      "enum": ["Backlog", "Research", "OnDeck", "Active", "Done", "Cut"]
+    },
+    "Card": {
+      "type": "object",
+      "required": ["id","title","status","tags","description","archived","rank","created_at","updated_at"],
+      "properties": {
+        "id":          { "type": "integer", "format": "int64" },
+        "title":       { "type": "string" },
+        "status":      { "$ref": "#/$defs/CardStatus" },
+        "project":     { "type": ["string", "null"] },
+        "category":    { "type": ["string", "null"] },
+        "tags":        { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" },
+        "archived":    { "type": "boolean" },
+        "rank":        { "type": "number" },
+        "created_at":  { "type": "string", "format": "date-time" },
+        "updated_at":  { "type": "string", "format": "date-time" }
+      }
+    },
+    "Comment": {
+      "type": "object",
+      "required": ["id","card_id","body","created_at","updated_at"],
+      "properties": {
+        "id":         { "type": "integer", "format": "int64" },
+        "card_id":    { "type": "integer", "format": "int64" },
+        "body":       { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

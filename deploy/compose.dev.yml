@@ -1,0 +1,30 @@
+# Local dev-only Postgres for kcard.
+# Used by `cargo test` (testcontainers ignores this) and for `cargo run -p kcard-api`.
+#
+# Usage:
+#   docker compose -f deploy/compose.dev.yml up -d
+#   export DATABASE_URL=postgres://kcard:kcard@localhost:5432/kcard
+#   cargo run -p kcard-api
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: kcard-pgdev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kcard
+      POSTGRES_PASSWORD: kcard
+      POSTGRES_DB: kcard
+    ports:
+      - "5432:5432"
+    volumes:
+      - kcard-pgdata-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kcard -d kcard"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  kcard-pgdata-dev:
+    name: kcard-pgdata-dev

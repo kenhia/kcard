@@ -1,0 +1,487 @@
+openapi: 3.1.0
+info:
+  title: kcard REST API
+  version: 1.0.0
+  description: |
+    REST surface for kcard, a single-user card management system.
+    Spec: ../spec.md  ·  Data model: ../data-model.md
+    No authentication; access control is the network boundary
+    (spec FR-027).
+
+servers:
+  - url: http://localhost:8080
+    description: Local dev (compose)
+  - url: http://kcard.local
+    description: ansible-k handoff (LAN, proxy-fronted)
+
+tags:
+  - name: cards
+  - name: comments
+  - name: metadata
+  - name: config
+
+paths:
+  /api/health:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ok }
+
+  /api/cards:
+    get:
+      tags: [cards]
+      summary: List cards (filtered, full result set — no pagination in v1)
+      parameters:
+        - in: query
+          name: status
+          description: Filter by one or more status values (repeat the param)
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/CardStatus" }
+          style: form
+          explode: true
+        - in: query
+          name: project
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: tags
+          description: AND-combined tag filter (spec FR-010)
+          schema:
+            type: array
+            items: { type: string }
+          style: form
+          explode: true
+        - in: query
+          name: q
+          description: Case-insensitive substring over title + description (FR-011)
+          schema: { type: string }
+        - in: query
+          name: include_cut
+          schema: { type: boolean, default: false }
+        - in: query
+          name: include_archived
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Matching cards (default sort by `(status enum order, rank ASC, updated_at DESC)`)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Card" }
+    post:
+      tags: [cards]
+      summary: Create a card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CardCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/cards/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    get:
+      tags: [cards]
+      summary: Get a single card
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [cards]
+      summary: Replace a card (full update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CardUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [cards]
+      summary: Partial update (any subset of fields). Status changes auto-rank to top (FR-032).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CardPatch" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [cards]
+      summary: Hard delete a card (gated by config.enable_destructive_delete — FR-034)
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Destructive deletion is disabled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                disabled:
+                  value:
+                    error:
+                      code: delete_disabled
+                      message: "Destructive deletion is disabled. Enable via PATCH /api/config or set KCARD_ENABLE_DESTRUCTIVE_DELETE=true."
+
+  /api/cards/{id}/archive:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    post:
+      tags: [cards]
+      summary: Archive (set archived=true). Idempotent.
+      responses:
+        "200":
+          description: Updated card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/cards/{id}/unarchive:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    post:
+      tags: [cards]
+      summary: Unarchive (set archived=false). Idempotent.
+      responses:
+        "200":
+          description: Updated card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/cards/{id}/rank:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    post:
+      tags: [cards]
+      summary: Manually reorder the card within its current status column (FR-033)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: |
+                Provide exactly one of `before_id` or `after_id` (the
+                neighbor whose rank the new placement is relative to),
+                or `to_top: true` for "place at top of column".
+              properties:
+                before_id: { type: integer, format: int64, nullable: true }
+                after_id:  { type: integer, format: int64, nullable: true }
+                to_top:    { type: boolean, default: false }
+      responses:
+        "200":
+          description: Reordered card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/cards/{id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    get:
+      tags: [comments]
+      summary: List comments for a card in chronological (created_at ASC) order (FR-008)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Comment" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [comments]
+      summary: Post a comment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/comments/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer, format: int64 }
+    patch:
+      tags: [comments]
+      summary: Edit a comment (FR-007)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [comments]
+      summary: Delete a comment (always allowed — comment delete is NOT gated)
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/projects:
+    get:
+      tags: [metadata]
+      summary: Distinct project values across all (non-default-filtered) cards (FR-012)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+
+  /api/categories:
+    get:
+      tags: [metadata]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+
+  /api/tags:
+    get:
+      tags: [metadata]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+
+  /api/config:
+    get:
+      tags: [config]
+      summary: Read current system configuration
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+    patch:
+      tags: [config]
+      summary: Update system configuration (currently just the destructive-delete gate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enable_destructive_delete: { type: boolean }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+
+components:
+  parameters:
+    CardId:
+      in: path
+      name: id
+      required: true
+      schema: { type: integer, format: int64 }
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value:
+                error: { code: not_found, message: "Card 42 not found." }
+    ValidationError:
+      description: Input failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            empty_title:
+              value:
+                error:
+                  code: validation_error
+                  message: "title must be non-empty after trimming."
+                  fields:
+                    title: "must be non-empty"
+
+  schemas:
+    CardStatus:
+      type: string
+      enum: [Backlog, Research, OnDeck, Active, Done, Cut]
+      description: Fixed enum (FR-004). Enum order is the Kanban column order (FR-014).
+
+    Card:
+      type: object
+      required:
+        [id, title, status, tags, description, archived, rank,
+         created_at, updated_at]
+      properties:
+        id:          { type: integer, format: int64 }
+        title:       { type: string, minLength: 1 }
+        status:      { $ref: "#/components/schemas/CardStatus" }
+        project:     { type: string, nullable: true }
+        category:    { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string, minLength: 1 }
+        description: { type: string, description: "Raw markdown (CommonMark + GFM)" }
+        archived:    { type: boolean }
+        rank:        { type: number, description: "Order within its status column; lower = higher" }
+        created_at:  { type: string, format: date-time }
+        updated_at:  { type: string, format: date-time }
+
+    CardCreate:
+      type: object
+      required: [title]
+      properties:
+        title:       { type: string, minLength: 1 }
+        status:      { $ref: "#/components/schemas/CardStatus" }
+        project:     { type: string, nullable: true }
+        category:    { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string, minLength: 1 }
+        description: { type: string }
+
+    CardUpdate:
+      description: Full replacement. All non-system fields required.
+      type: object
+      required: [title, status, tags, description, archived]
+      properties:
+        title:       { type: string, minLength: 1 }
+        status:      { $ref: "#/components/schemas/CardStatus" }
+        project:     { type: string, nullable: true }
+        category:    { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string, minLength: 1 }
+        description: { type: string }
+        archived:    { type: boolean }
+
+    CardPatch:
+      description: Partial update. Any subset of fields.
+      type: object
+      properties:
+        title:       { type: string, minLength: 1 }
+        status:      { $ref: "#/components/schemas/CardStatus" }
+        project:     { type: string, nullable: true }
+        category:    { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string, minLength: 1 }
+        description: { type: string }
+        archived:    { type: boolean }
+
+    Comment:
+      type: object
+      required: [id, card_id, body, created_at, updated_at]
+      properties:
+        id:         { type: integer, format: int64 }
+        card_id:    { type: integer, format: int64 }
+        body:       { type: string, minLength: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Config:
+      type: object
+      required: [enable_destructive_delete]
+      properties:
+        enable_destructive_delete: { type: boolean, default: false }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine code (e.g. validation_error, not_found, delete_disabled)
+            message:
+              type: string
+              description: Human-readable, actionable
+            fields:
+              type: object
+              additionalProperties: { type: string }
+              description: Field-keyed validation messages, when applicable

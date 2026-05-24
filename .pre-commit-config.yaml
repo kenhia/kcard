@@ -1,0 +1,57 @@
+# Pre-commit hooks for kcard.
+# Mirrors the CI variants from .specify/memory/constitution.md
+# (Rust + TypeScript/Svelte). Python and React blocks are intentionally
+# absent — the stack is committed in plan.md.
+
+repos:
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt --check
+        entry: cargo fmt --all -- --check
+        language: system
+        pass_filenames: false
+        types_or: [rust]
+
+      - id: cargo-clippy
+        name: cargo clippy -D warnings
+        entry: cargo clippy --workspace --all-targets -- -D warnings
+        language: system
+        pass_filenames: false
+        types_or: [rust]
+
+      - id: cargo-test
+        name: cargo test
+        entry: cargo test --workspace
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: prettier-check
+        name: prettier --check
+        entry: bash -c 'cd web && pnpm exec prettier --check .'
+        language: system
+        pass_filenames: false
+        files: ^web/
+
+      - id: eslint
+        name: eslint
+        entry: bash -c 'cd web && pnpm exec eslint .'
+        language: system
+        pass_filenames: false
+        files: ^web/
+
+      - id: svelte-check
+        name: svelte-check
+        entry: bash -c 'cd web && pnpm exec svelte-check'
+        language: system
+        pass_filenames: false
+        files: ^web/
+
+      - id: vitest
+        name: vitest run
+        entry: bash -c 'cd web && pnpm exec vitest run'
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+        files: ^web/
