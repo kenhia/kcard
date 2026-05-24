@@ -1,0 +1,48 @@
+# kcard self-hosted topology (a): single-host docker compose.
+# Brings up Postgres + kcard on one machine. Suitable for LAN/home use.
+#
+# Usage:
+#   docker build -t kcard:dev .                  # or set KCARD_IMAGE
+#   docker compose -f deploy/compose.yml up -d
+#   open http://<host>:8080
+#
+# Override the image with a pinned tag for prod:
+#   KCARD_IMAGE=ghcr.io/<org>/kcard:vX.Y.Z docker compose -f deploy/compose.yml up -d
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: kcard-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kcard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kcard}
+      POSTGRES_DB: ${POSTGRES_DB:-kcard}
+    volumes:
+      - kcard-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kcard} -d ${POSTGRES_DB:-kcard}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kcard:
+    image: ${KCARD_IMAGE:-kcard:dev}
+    container_name: kcard
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-kcard}:${POSTGRES_PASSWORD:-kcard}@postgres:5432/${POSTGRES_DB:-kcard}
+      KCARD_LISTEN_ADDR: 0.0.0.0:8080
+      # Comma-separated allowlist (e.g. "http://kcard.lan,http://192.168.1.42:8080").
+      # Empty disables CORS allowlist (same-origin only).
+      KCARD_CORS_ORIGINS: ${KCARD_CORS_ORIGINS:-}
+      KCARD_LOG: ${KCARD_LOG:-info}
+    ports:
+      - "${KCARD_PORT:-8080}:8080"
+
+volumes:
+  kcard-pgdata:
+    name: kcard-pgdata

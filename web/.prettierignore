@@ -1,0 +1,12 @@
+node_modules
+build
+dist
+.svelte-kit
+.vercel
+.output
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+coverage
+test-results
+playwright-report

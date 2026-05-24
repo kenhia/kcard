@@ -153,9 +153,10 @@ updates to this table MUST accompany those additions.
 
 ## Pre-Commit Checks
 
-The final stack will be selected during planning. Rust is committed;
-Python, TypeScript/Svelte, and TypeScript/React are candidates. Retain
-only the blocks that apply once the stack is finalized.
+Stack committed to Rust (workspace) + TypeScript/Svelte (web). The
+Python and TypeScript/React blocks that used to live here were pruned
+in Phase 9 / T078 — see `specs/001-card-management/plan.md` for the
+stack decision. No version bump (Principle wording unchanged).
 
 ### Rust
 
@@ -172,22 +173,6 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-### Python
-
-```bash
-# Standard
-ruff format
-ruff check            # or: ruff check --fix (no --unsafe-fixes without approval)
-ty check
-pytest
-
-# CI variant (must pass clean before commit)
-ruff format --check
-ruff check
-ty check
-pytest -q
-```
-
 ### TypeScript / Svelte
 
 ```bash
@@ -202,24 +187,6 @@ npx playwright test   # as needed for e2e
 prettier --check .
 eslint .
 svelte-check
-vitest run
-npx playwright test
-```
-
-### TypeScript / React
-
-```bash
-# Standard
-prettier --write .
-eslint .
-tsc --noEmit
-vitest run
-npx playwright test   # as needed for e2e
-
-# CI variant (must pass clean before commit)
-prettier --check .
-eslint .
-tsc --noEmit
 vitest run
 npx playwright test
 ```

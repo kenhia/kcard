@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* kcard base palette — dark default per FR-017. */
+@theme {
+  --color-bg: oklch(0.18 0.01 270);
+  --color-surface: oklch(0.22 0.012 270);
+  --color-surface-hi: oklch(0.27 0.014 270);
+  --color-text: oklch(0.94 0.005 270);
+  --color-muted: oklch(0.68 0.01 270);
+  --color-accent: oklch(0.72 0.18 240);
+}
+
+html,
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  min-height: 100vh;
+}

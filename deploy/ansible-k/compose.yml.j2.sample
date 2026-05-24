@@ -1,0 +1,27 @@
+# Rendered by ansible into /datastore/kcard/compose.yml on the target host.
+# Topology (b): joins the external kubsdb-net network and uses the shared
+# Postgres cluster managed elsewhere. Image tag is always pinned — never :latest.
+
+services:
+  kcard:
+    image: "ghcr.io/{{ kcard_image_org }}/kcard:{{ kcard_image_tag }}"
+    container_name: kcard
+    restart: unless-stopped
+    networks:
+      - kubsdb-net
+    environment:
+      DATABASE_URL: "{{ vault_kcard_db_url }}"
+      KCARD_LISTEN_ADDR: "0.0.0.0:8080"
+      KCARD_CORS_ORIGINS: "{{ kcard_cors_origins | join(',') }}"
+      KCARD_LOG: "{{ kcard_log | default('info') }}"
+    volumes:
+      - /datastore/kcard:/var/log/kcard:rw
+    ports:
+      - "{{ kcard_listen_port | default(8080) }}:8080"
+    labels:
+      managed-by: "ansible-k"
+      app: "kcard"
+
+networks:
+  kubsdb-net:
+    external: true

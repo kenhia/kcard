@@ -1,0 +1,43 @@
+.scratch/
+.scratch-agent/
+
+# Rust
+/target/
+**/target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# sqlx offline cache scratch
+/.sqlx/tmp/
+
+# Node / Svelte / Vite
+node_modules/
+**/node_modules/
+.svelte-kit/
+**/.svelte-kit/
+web/build/
+web/.vite/
+
+# Test artifacts
+/coverage/
+**/coverage/
+playwright-report/
+test-results/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+
+# Logs
+*.log
+
+# Local docker volumes (just in case)
+/deploy/.data/

@@ -1,0 +1,31 @@
+[package]
+name = "kcard-cli"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "kcard"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+clap_complete = "4"
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+is-terminal = { workspace = true }
+comfy-table = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+uuid = { workspace = true }
+rust_decimal = { workspace = true }
+
+[dev-dependencies]
+assert_cmd = { workspace = true }
+testcontainers = { workspace = true }
+testcontainers-modules = { workspace = true }
