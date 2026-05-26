@@ -36,6 +36,14 @@
   }
 
   async function handleFinalize(status: CardStatus, e: CustomEvent<DndEvent<Card>>) {
+    const id = Number(e.detail.info.id);
+    // svelte-dnd-action fires finalize on BOTH the source and destination
+    // zones for a cross-column drop. Only the zone that actually contains
+    // the dropped card should persist; the other is the source releasing
+    // it and will get its own broadcast indirectly via the destination.
+    const isDropTarget = e.detail.items.some((c) => c.id === id);
+    if (!isDropTarget) return;
+
     const snapshot = dragSnapshot ?? cards;
     dragSnapshot = undefined;
 
@@ -43,7 +51,6 @@
     const others = cards.filter((c) => c.status !== status);
     broadcast([...others, ...items]);
 
-    const id = Number(e.detail.info.id);
     const prevStatus = snapshot.find((c) => c.id === id)?.status;
     if (prevStatus === undefined) return;
 
