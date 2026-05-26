@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 /* kcard base palette — dark default per FR-017. */
 @theme {
