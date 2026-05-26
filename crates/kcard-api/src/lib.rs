@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::http::{HeaderValue, Method};
@@ -6,6 +7,7 @@ use axum::{Json, Router};
 use serde_json::json;
 use sqlx::PgPool;
 use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 pub mod error;
@@ -18,12 +20,32 @@ pub struct AppState {
 }
 
 pub fn build_router(state: AppState) -> Router {
-    Router::new()
+    let api = Router::new()
         .route("/api/health", get(health))
         .nest("/api", routes::api_router())
-        .layer(TraceLayer::new_for_http())
-        .layer(cors_layer())
-        .with_state(state)
+        .with_state(state);
+
+    let router = match web_dir() {
+        Some(dir) => {
+            let index = dir.join("index.html");
+            let serve_dir = ServeDir::new(&dir).not_found_service(ServeFile::new(index));
+            tracing::info!(web_dir = %dir.display(), "serving web bundle");
+            api.fallback_service(serve_dir)
+        }
+        None => api,
+    };
+
+    router.layer(TraceLayer::new_for_http()).layer(cors_layer())
+}
+
+fn web_dir() -> Option<PathBuf> {
+    let candidate = std::env::var("KCARD_WEB_DIR").unwrap_or_else(|_| "/app/web/build".to_string());
+    let path = PathBuf::from(candidate);
+    if path.join("index.html").is_file() {
+        Some(path)
+    } else {
+        None
+    }
 }
 
 async fn health() -> Json<serde_json::Value> {
