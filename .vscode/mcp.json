@@ -4,10 +4,6 @@
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/"
     },
-    "kwi": {
-      "type": "stdio",
-      "command": "kwi-mcp"
-    },
     "kpidash": {
       "type": "stdio",
       "command": "uv",
