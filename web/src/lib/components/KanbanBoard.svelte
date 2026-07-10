@@ -17,6 +17,10 @@
   const columns = $derived(groupByStatus(cards));
 
   let selected = $state<Card | undefined>(undefined);
+  // Snapshot of `cards` taken on the first consider event of a drag, so that
+  // finalize can compare against the pre-drag status (handleSort mutates
+  // cards optimistically, erasing the original status).
+  let dragSnapshot: Card[] | undefined = undefined;
 
   function broadcast(next: Card[]) {
     cards = next;
@@ -24,6 +28,7 @@
   }
 
   function handleSort(status: CardStatus, e: CustomEvent<DndEvent<Card>>) {
+    if (!dragSnapshot) dragSnapshot = cards.slice();
     // Optimistic intra-list reorder; apply column-scoped order to `cards`.
     const reordered = e.detail.items.map((c) => ({ ...c, status }));
     const others = cards.filter((c) => c.status !== status);
@@ -31,18 +36,26 @@
   }
 
   async function handleFinalize(status: CardStatus, e: CustomEvent<DndEvent<Card>>) {
+    const id = Number(e.detail.info.id);
+    // svelte-dnd-action fires finalize on BOTH the source and destination
+    // zones for a cross-column drop. Only the zone that actually contains
+    // the dropped card should persist; the other is the source releasing
+    // it and will get its own broadcast indirectly via the destination.
+    const isDropTarget = e.detail.items.some((c) => c.id === id);
+    if (!isDropTarget) return;
+
+    const snapshot = dragSnapshot ?? cards;
+    dragSnapshot = undefined;
+
     const items = e.detail.items.map((c) => ({ ...c, status }));
     const others = cards.filter((c) => c.status !== status);
     broadcast([...others, ...items]);
 
-    const id = Number(e.detail.info.id);
-    const moved = items.find((c) => c.id === id);
-    if (!moved) return;
+    const prevStatus = snapshot.find((c) => c.id === id)?.status;
+    if (prevStatus === undefined) return;
 
-    const movedIntoNewColumn = (cards.find((c) => c.id === id)?.status ?? status) !== status;
-
-    if (movedIntoNewColumn || moved.status !== status) {
-      // Cross-column drop: server auto-ranks-to-top.
+    if (prevStatus !== status) {
+      // Cross-column drop: server auto-ranks to top of the new column.
       await client.patch(id, { status });
       return;
     }

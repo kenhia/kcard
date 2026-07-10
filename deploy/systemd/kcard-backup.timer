@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily kcard backup
+Documentation=https://github.com/kenhia/kcard
+
+[Timer]
+# Every day at 03:17 local; Persistent=true catches up if the host
+# was off at the scheduled time.
+OnCalendar=*-*-* 03:17:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=kcard-backup.service
+
+[Install]
+WantedBy=timers.target

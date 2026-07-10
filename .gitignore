@@ -41,3 +41,4 @@ Thumbs.db
 
 # Local docker volumes (just in case)
 /deploy/.data/
+deploy/local/

@@ -1,0 +1,13 @@
+[Unit]
+Description=kcard Postgres daily backup
+Documentation=https://github.com/kenhia/kcard
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/src/tools/kcard
+ExecStart=/usr/bin/bash %h/src/tools/kcard/scripts/backup-kcard.sh
+# Tune retention here if you want non-defaults:
+# Environment=KCARD_BACKUP_DIR=/gratch/kcard-Backup
+# Environment=KCARD_BACKUP_KEEP=30
+Nice=10
